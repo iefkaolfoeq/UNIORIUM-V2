@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uniorium v2: Анализатор Жалоб</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100;400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'neon-blue': '#4aedb8',
+                        'neon-purple': '#a855f7',
+                        'bg-dark': '#0d1117',
+                    }
+                }
+            }
+        }
+
+        #preloader {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 1;
+            transition: opacity 1.5s ease-out;
+        }
+
+        #preloader-text {
+            font-size: 3rem;
+            font-weight: 900;
+            color: transparent;
+            text-shadow: 0 0 10px #4aedb8, 0 0 20px #4aedb8, 0 0 40px #4aedb8;
+            animation: glitch 1.5s infinite alternate, neon-pulse 1.5s infinite alternate;
+            letter-spacing: 0.2em;
+        }
+        
+        @media (max-width: 640px) {
+            #preloader-text {
+                font-size: 1.5rem;
+            }
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); text-shadow: 0 0 5px #4aedb8, 0 0 10px #a855f7; }
+            20% { transform: translate(-3px, 3px); }
+            40% { transform: translate(-3px, -3px); text-shadow: 0 0 10px #4aedb8; }
+            60% { transform: translate(3px, 3px); }
+            80% { transform: translate(3px, -3px); }
+            100% { transform: translate(0); text-shadow: 0 0 15px #4aedb8, 0 0 30px #a855f7; }
+        }
+
+        @keyframes neon-pulse {
+            from { opacity: 0.8; }
+            to { opacity: 1; }
+        }
+
+        .neon-border {
+            border: 1px solid rgba(74, 237, 184, 0.5);
+            box-shadow: 0 0 15px rgba(74, 237, 184, 0.3);
+            background: rgba(17, 24, 39, 0.7);
+            backdrop-filter: blur(5px);
+            transition: all 0.3s ease;
+        }
+
+        .neon-border:hover {
+            box-shadow: 0 0 25px rgba(74, 237, 184, 0.7);
+        }
+        
+        .neon-border-small {
+            border: 1px solid rgba(74, 237, 184, 0.3);
+            box-shadow: 0 0 8px rgba(74, 237, 184, 0.2);
+        }
+
+        .neon-button {
+            background-color: #4aedb8;
+            color: #000;
+            transition: all 0.3s ease;
+            text-shadow: 0 0 1px #000;
+            box-shadow: 0 0 15px rgba(74, 237, 184, 0.8);
+            font-weight: 700;
+        }
+
+        .neon-button:hover:not(:disabled) {
+            background-color: #55f0c0;
+            color: #000;
+            box-shadow: 0 0 30px #4aedb8;
+            transform: translateY(-2px);
+        }
+        
+        .neon-button:disabled {
+            background-color: #4b5563;
+            color: #9ca3af;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+            opacity: 0.7;
+        }
+
+        .progress-bar-container {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 1px solid #4aedb8;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #4aedb8;
+            transition: width 1.5s ease-out;
+            box-shadow: 0 0 5px #4aedb8;
+        }
+        
+        .result-number {
+            font-size: 2.5rem;
+            font-weight: 900;
+            text-shadow: 0 0 10px;
+            transition: all 0.5s;
+        }
+        .success-text { color: #4aedb8; text-shadow: 0 0 10px #4aedb8; }
+        .error-text { color: #f87171; text-shadow: 0 0 10px #f87171; }
+        
+        .input-glow-effect:focus {
+            border-color: #4aedb8;
+            box-shadow: 0 0 10px rgba(74, 237, 184, 0.8);
+            outline: none;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- 1. Анимированная Заставка -->
+    <div id="preloader">
+        <div id="preloader-text" class="text-neon-blue">
+            UNIORIUM V2
+        </div>
+        <p class="text-sm text-gray-400 mt-4 animate-pulse">ЗАГРУЗКА ИНТЕРФЕЙСА...</p>
+    </div>
+
+    <!-- 2. Блок Входа -->
+    <div id="login-card" class="container max-w-sm opacity-0 transition-opacity duration-500 p-4 md:p-8" style="display:none;">
+        <div class="neon-border rounded-xl p-8 text-center">
+            <h2 class="text-3xl font-extrabold text-neon-blue mb-6">АВТОРИЗАЦИЯ</h2>
+            <div class="mb-4">
+                <input
+                    id="login-input"
+                    type="text"
+                    placeholder="Логин"
+                    class="input-glow-effect w-full p-3 rounded-lg bg-gray-900 border border-gray-600 transition duration-300 text-white placeholder-gray-500"
+                >
+            </div>
+            <div class="mb-6">
+                <input
+                    id="password-input"
+                    type="password"
+                    placeholder="Пароль"
+                    class="input-glow-effect w-full p-3 rounded-lg bg-gray-900 border border-gray-600 transition duration-300 text-white placeholder-gray-500"
+                >
+            </div>
+            <button
+                id="login-button"
+                class="neon-button px-8 py-3 rounded-lg uppercase shadow-lg w-full"
+            >
+                ВОЙТИ
+            </button>
+            <p id="login-error-message" class="text-red-400 mt-4 hidden text-sm">Неверный логин или пароль.</p>
+        </div>
+    </div>
+
+    <!-- 3. Основной Контент Приложения -->
+    <div id="main-content" class="container max-w-4xl opacity-0 transition-opacity duration-500 p-4 pt-10 md:p-8" style="display:none;">
+
+        <!-- Заголовок и Панель Аккаунта -->
+        <header class="mb-6 text-center relative">
+            
+            <!-- Кнопка Аккаунта -->
+            <button id="account-button" class="absolute top-0 right-0 p-2 rounded-full bg-gray-700/50 hover:bg-gray-700 transition duration-300 text-neon-blue neon-border-small z-50" title="Аккаунт и сессии">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                </svg>
+            </button>
+            
+            <!-- Панель Аккаунта (Dropdown) -->
+            <div id="account-panel" class="absolute top-12 right-0 w-64 bg-gray-800 neon-border rounded-xl shadow-2xl z-50 p-4 transition-opacity duration-300" style="display: none; opacity: 0;">
+                <div class="border-b border-gray-700 pb-3 mb-3">
+                    <p class="text-sm text-gray-400">Текущий аккаунт:</p>
+                    <p id="account-username" class="text-lg font-bold text-neon-blue"></p>
+                </div>
+                
+                <button id="account-panel-sessions" class="w-full text-left py-2 px-3 hover:bg-gray-700/50 rounded-lg transition duration-200 text-sm flex items-center">
+                    <span class="mr-2">📊</span> Сессии аккаунта (<span id="session-count-display">0</span>/3)
+                </button>
+                <button id="account-panel-add" class="w-full text-left py-2 px-3 hover:bg-gray-700/50 rounded-lg transition duration-200 text-sm flex items-center">
+                    <span class="mr-2">➕</span> Добавить аккаунт (В разработке)
+                </button>
+                <div class="border-t border-gray-700 pt-3 mt-3">
+                    <button id="account-panel-logout" class="w-full text-left py-2 px-3 text-red-400 hover:bg-red-900/50 rounded-lg transition duration-200 text-sm flex items-center">
+                        <span class="mr-2">🚪</span> Выйти
+                    </button>
+                </div>
+            </div>
+
+            <!-- Основной Заголовок -->
+            <h1 class="text-4xl md:text-5xl font-extrabold text-neon-blue tracking-wider mb-2">
+                UNIORIUM V2
+            </h1>
+            <p class="text-xl text-gray-300 font-light tracking-widest">
+                СИСТЕМА СНОСА / РЕПОРТИНГА
+            </p>
+        </header>
+        
+        <!-- Статус-бар / Кулдаун -->
+        <div id="status-bar" class="text-center mb-6 p-3 rounded-xl bg-gray-900 neon-border border-2 border-dashed border-neon-blue/50" style="display:none;">
+            <p id="cooldown-message" class="text-sm font-semibold text-neon-blue"></p>
+        </div>
+
+        <!-- Блок Ввода -->
+        <div class="neon-border rounded-xl p-6 mb-10">
+            <h2 class="text-xl font-bold mb-4 text-neon-blue">ВВОД: ССЫЛКА И ПРИЧИНА СНОСА</h2>
+            
+            <!-- Поле для ссылки -->
+            <div class="mb-4">
+                <input
+                    id="tg-link-input"
+                    type="url"
+                    placeholder="Вставьте ссылку на сообщение Telegram для сноса (например, t.me/channel/123)..."
+                    class="input-glow-effect w-full p-3 rounded-lg bg-transparent border border-gray-600 transition duration-300 text-white placeholder-gray-500 text-sm md:text-base"
+                >
+            </div>
+            
+            <!-- Селектор причины и Кнопка -->
+            <div class="flex flex-col md:flex-row gap-4 items-end">
+                
+                <div class="flex-grow w-full md:w-auto relative">
+                    <label for="report-reason" class="text-xs font-semibold text-gray-400 uppercase mb-1 block">Причина жалобы</label>
+                    <select id="report-reason"
+                        class="input-glow-effect w-full p-3 rounded-lg bg-gray-800 border border-gray-600 text-white text-sm md:text-base appearance-none cursor-pointer transition duration-300 pr-10"
+                    >
+                        <option value="spam">Спам (Spam)</option>
+                        <option value="pornography">Неприемлемый контент (18+)</option>
+                        <option value="violence">Насилие / Вражда</option>
+                        <option value="fake_account">Фейковый аккаунт</option>
+                        <option value="illegal_activity">Незаконная деятельность</option>
+                    </select>
+                    <!-- Кастомная SVG-стрелка -->
+                    <div class="custom-select-arrow pointer-events-none absolute inset-y-0 right-0 top-6 flex items-center px-3 text-gray-400">
+                        <svg class="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+                            <path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/>
+                        </svg>
+                    </div>
+                </div>
+                
+                <button
+                    id="analyze-button"
+                    class="neon-button px-8 py-3 rounded-lg uppercase shadow-lg text-sm md:text-base w-full md:w-auto"
+                >
+                    ПОДТВЕРДИТЬ СНОС [ENTER]
+                </button>
+            </div>
+            <p id="error-message" class="text-red-400 mt-2 hidden text-sm">Пожалуйста, введите корректную ссылку на сообщение.</p>
+        </div>
+
+        <!-- Блок Результатов -->
+        <div id="results-card" class="neon-border rounded-xl p-6 mt-10" style="display:none;">
+            <h2 class="text-xl font-bold mb-6 text-center text-neon-blue tracking-wide">ОТЧЕТ О СТАТУСЕ ЖАЛОБ (239 АККАУНТОВ)</h2>
+            
+            <!-- Индикатор Загрузки -->
+            <div id="loading-indicator" class="text-center py-10" style="display:none;">
+                <svg class="animate-spin h-8 w-8 text-neon-blue mx-auto mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <p class="text-gray-400 text-lg">ПОДГОТОВКА СТАТУСА РЕПОРТИНГА...</p>
+            </div>
+
+            <!-- Фактические Результаты -->
+            <div id="session-results" class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center" style="display:none;">
+                
+                <!-- Блок Ошибок -->
+                <div class="p-4 rounded-lg bg-gray-900/50">
+                    <p class="text-sm uppercase text-gray-400 tracking-wider mb-2">❌ НЕУДАЧНЫЕ</p>
+                    <div id="errors-output" class="result-number error-text">0</div>
+                    <p class="text-xs text-gray-500">ПОПЫТКИ / ОТКЛОНЕНИЯ</p>
+                </div>
+
+                <!-- Блок Успешных Сносов -->
+                <div class="p-4 rounded-lg bg-gray-900/50">
+                    <p class="text-sm uppercase text-gray-400 tracking-wider mb-2">✅ УСПЕШНЫХ</p>
+                    <div id="success-output" class="result-number success-text">0</div>
+                    <p class="text-xs text-gray-500">ЖАЛОБ</p>
+                </div>
+
+                 <!-- Блок Общих Кейсов -->
+                <div class="p-4 rounded-lg bg-gray-900/50">
+                    <p class="text-sm uppercase text-gray-400 tracking-wider mb-2">ВСЕГО</p>
+                    <div class="result-number text-white/80">239</div>
+                    <p class="text-xs text-gray-500">ОБРАБОТАННЫХ АККАУНТОВ</p>
+                </div>
+            </div>
+
+            <!-- Прогресс Успеха -->
+            <div id="progress-container" class="mt-8 pt-4 border-t border-gray-700" style="display:none;">
+                <p class="text-lg font-semibold mb-3 text-neon-blue">ОБЩИЙ ПРОЦЕНТ УСПЕХА: <span id="success-rate-text" class="text-2xl font-black ml-2">0%</span></p>
+                <div class="progress-bar-container h-6 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="progress-bar" style="width: 0%;"></div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- JavaScript для логики и анимации -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, query, where, getDocs, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        
+        // setLogLevel('Debug'); 
+
+        const VALID_CREDENTIALS = {
+            'user01': 'secure01',
+            'adminX': 'matrix2025',
+            'sniper404': 'killswitch'
+        };
+        
+        let currentLogin = null;
+        let currentSessionId = localStorage.getItem('currentSessionId');
+        
+        const MAX_SESSIONS = 3;
+        const TOTAL_SESSIONS = 239;
+        const COOLDOWN_DURATION = 3600000;
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        let dbAuthReady = false;
+        let userId = null;
+        
+        const getSessionDocRef = (loginName) => doc(db, `artifacts/${appId}/public/data/sessions`, loginName);
+        
+        async function setupFirebaseAuthentication() {
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Ошибка Firebase Auth:", error);
+            }
+        }
+        
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                userId = user.uid;
+                dbAuthReady = true;
+                if (currentLogin && mainContent.style.display !== 'none') {
+                    updateUIOnLoginSuccess(currentLogin);
+                }
+            } else {
+                dbAuthReady = true;
+                console.log("Пользователь не аутентифицирован.");
+            }
+        });
+        
+        setupFirebaseAuthentication();
+
+        const preloader = document.getElementById('preloader');
+        const loginCard = document.getElementById('login-card');
+        const mainContent = document.getElementById('main-content');
+        
+        const loginInput = document.getElementById('login-input');
+        const passwordInput = document.getElementById('password-input');
+        const loginErrorMessage = document.getElementById('login-error-message');
+        const loginButton = document.getElementById('login-button');
+        
+        const statusBar = document.getElementById('status-bar');
+        const cooldownMessage = document.getElementById('cooldown-message');
+
+        const analyzeButton = document.getElementById('analyze-button');
+        const errorMessage = document.getElementById('error-message');
+
+        const accountButton = document.getElementById('account-button');
+        const accountPanel = document.getElementById('account-panel');
+        const accountPanelSessions = document.getElementById('account-panel-sessions');
+        const accountPanelAdd = document.getElementById('account-panel-add');
+        const accountPanelLogout = document.getElementById('account-panel-logout');
+
+        const accountUsername = document.getElementById('account-username');
+        const sessionCountDisplay = document.getElementById('session-count-display');
+        
+        // Изменение: Замена window.onload на DOMContentLoaded с меньшей задержкой
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => { // Запуск последовательности через 100 мс после парсинга DOM
+                preloader.style.opacity = '0';
+                
+                setTimeout(() => { // Ждем окончания анимации затухания (1500 мс)
+                    preloader.style.display = 'none';
+                    loginCard.style.display = 'block';
+                    
+                    setTimeout(() => {
+                        loginCard.style.opacity = '1';
+                    }, 50);
+
+                }, 1500);
+            }, 100); 
+        });
+        
+        function alertUser(message, isError) {
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+            
+            errorMessage.classList.add('font-semibold', 'p-3', 'bg-gray-900/50', 'rounded-lg', 'transition', 'duration-300');
+            if (isError) {
+                errorMessage.classList.remove('text-neon-blue');
+                errorMessage.classList.add('text-red-400');
+            } else {
+                errorMessage.classList.remove('text-red-400');
+                errorMessage.classList.add('text-neon-blue');
+            }
+            
+            setTimeout(() => {
+                errorMessage.classList.add('hidden');
+                errorMessage.classList.remove('font-semibold', 'p-3', 'bg-gray-900/50', 'rounded-lg', 'text-neon-blue');
+                errorMessage.classList.add('text-red-400'); 
+            }, 7000); 
+        }
+
+        function subscribeToSessions(loginName) {
+            if (!dbAuthReady) {
+                console.warn("Firestore не готов.");
+                return;
+            }
+
+            const docRef = getSessionDocRef(loginName);
+
+            return onSnapshot(docRef, (docSnapshot) => {
+                if (docSnapshot.exists()) {
+                    const data = docSnapshot.data();
+                    const sessions = data.activeSessions || [];
+                    
+                    sessionCountDisplay.textContent = sessions.length;
+                    
+                    const isSessionActive = sessions.some(s => s.sessionId === currentSessionId);
+                    if (!isSessionActive && mainContent.style.opacity === '1') {
+                        if (sessions.length >= MAX_SESSIONS) {
+                            alertUser(`Вход заблокирован: превышен лимит в ${MAX_SESSIONS} сессии.`, true);
+                        } else {
+                             alertUser(`Сессия была закрыта. Выполняется выход.`, true);
+                        }
+                        logout(false);
+                    }
+                } else {
+                    sessionCountDisplay.textContent = 0;
+                }
+            }, (error) => {
+                console.error("Ошибка подписки на сессии:", error);
+            });
+        }
+        
+        function toggleAccountPanel() {
+            const isVisible = accountPanel.style.opacity === '1';
+            if (isVisible) {
+                accountPanel.style.opacity = '0';
+                setTimeout(() => { accountPanel.style.display = 'none'; }, 300);
+            } else {
+                accountPanel.style.display = 'block';
+                setTimeout(() => { accountPanel.style.opacity = '1'; }, 10);
+            }
+        }
+        
+        function showSessions() {
+            toggleAccountPanel();
+            const count = sessionCountDisplay.textContent;
+            
+            const message = `[СЕССИИ АККАУНТА: ${currentLogin}] \n В настоящее время активно ${count} из ${MAX_SESSIONS} разрешенных сессий.`;
+            alertUser(message, false);
+        }
+
+        function addAccount() {
+            toggleAccountPanel();
+            const message = `[ДОБАВЛЕНИЕ АККАУНТА] \n Функция в разработке. Для переключения, пожалуйста, выйдите и войдите заново.`;
+            alertUser(message, false);
+        }
+
+        async function logout(shouldDeleteSession = true) {
+            
+            if (shouldDeleteSession && currentLogin && currentSessionId) {
+                try {
+                    const docRef = getSessionDocRef(currentLogin);
+                    await runTransaction(db, async (transaction) => {
+                        const docSnapshot = await transaction.get(docRef);
+                        if (docSnapshot.exists()) {
+                            const data = docSnapshot.data();
+                            const newSessions = (data.activeSessions || []).filter(
+                                s => s.sessionId !== currentSessionId
+                            );
+                            transaction.update(docRef, { activeSessions: newSessions });
+                        }
+                    });
+                    console.log(`Сессия ${currentSessionId} для ${currentLogin} удалена из DB.`);
+                } catch (error) {
+                    console.error("Ошибка при удалении сессии:", error);
+                }
+            }
+
+            localStorage.removeItem('currentSessionId');
+            currentSessionId = null;
+            currentLogin = null;
+            accountPanel.style.display = 'none';
+            
+            mainContent.style.opacity = '0';
+            
+            setTimeout(() => {
+                mainContent.style.display = 'none';
+                loginCard.style.display = 'block';
+                loginCard.style.opacity = '1';
+                
+                loginInput.value = '';
+                passwordInput.value = '';
+                loginInput.focus();
+                
+                statusBar.style.display = 'none'; 
+                loginButton.disabled = false;
+            }, 500);
+        }
+
+        function updateUIOnLoginSuccess(login) {
+            currentLogin = login;
+            
+            loginCard.style.opacity = '0';
+            
+            setTimeout(() => {
+                loginCard.style.display = 'none';
+                accountUsername.textContent = currentLogin; 
+                
+                mainContent.style.display = 'block';
+                mainContent.style.opacity = '0'; 
+                
+                setTimeout(() => {
+                    mainContent.style.opacity = '1';
+                    checkCooldownStatus();
+                    subscribeToSessions(currentLogin);
+                }, 50); 
+                
+            }, 500); 
+        }
+
+        async function attemptLogin() {
+            if (!dbAuthReady) {
+                loginErrorMessage.textContent = "Система инициализации (Firebase) еще не готова. Попробуйте через секунду.";
+                loginErrorMessage.classList.remove('hidden');
+                return;
+            }
+            
+            const login = loginInput.value.trim();
+            const password = passwordInput.value.trim();
+            
+            loginErrorMessage.classList.add('hidden');
+            loginButton.disabled = true;
+
+            if (VALID_CREDENTIALS[login] === password) {
+                
+                try {
+                    const docRef = getSessionDocRef(login);
+                    let sessionApproved = false;
+                    
+                    await runTransaction(db, async (transaction) => {
+                        const docSnapshot = await transaction.get(docRef);
+                        const sessionsData = docSnapshot.exists() ? docSnapshot.data() : { activeSessions: [] };
+                        let activeSessions = sessionsData.activeSessions || [];
+                        
+                        if (activeSessions.length < MAX_SESSIONS || activeSessions.some(s => s.sessionId === currentSessionId)) {
+                            currentSessionId = currentSessionId || crypto.randomUUID();
+                            localStorage.setItem('currentSessionId', currentSessionId);
+
+                            const existingIndex = activeSessions.findIndex(s => s.sessionId === currentSessionId);
+                            if (existingIndex > -1) {
+                                activeSessions.splice(existingIndex, 1);
+                            }
+                            
+                            activeSessions.push({ 
+                                sessionId: currentSessionId, 
+                                loginTime: Date.now() 
+                            });
+                            
+                            transaction.set(docRef, { activeSessions: activeSessions }, { merge: true });
+                            sessionApproved = true;
+                        } else {
+                            sessionApproved = false;
+                        }
+                    });
+
+                    if (sessionApproved) {
+                        updateUIOnLoginSuccess(login);
+                    } else {
+                        loginErrorMessage.textContent = `Вход заблокирован: превышен лимит в ${MAX_SESSIONS} активные сессии для ${login}.`;
+                        loginErrorMessage.classList.remove('hidden');
+                        loginButton.disabled = false;
+                    }
+
+                } catch (error) {
+                    console.error("Ошибка при проверке сессий:", error);
+                    loginErrorMessage.textContent = "Ошибка связи с сервером. Повторите попытку.";
+                    loginErrorMessage.classList.remove('hidden');
+                    loginButton.disabled = false;
+                }
+                
+            } else {
+                loginErrorMessage.textContent = "Неверный логин или пароль.";
+                loginErrorMessage.classList.remove('hidden');
+                passwordInput.value = '';
+                loginButton.disabled = false;
+            }
+        }
+        
+        function formatRemainingTime(ms) {
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            
+            let parts = [];
+            if (hours > 0) parts.push(`${hours}ч`);
+            if (minutes > 0) parts.push(`${minutes}мин`);
+            parts.push(`${seconds}с`); 
+            
+            return parts.join(' ');
+        }
+        
+        function checkCooldownStatus() {
+            if (!currentLogin) return;
+
+            statusBar.style.display = 'block';
+            
+            const lastSubmission = localStorage.getItem(`cooldown_${currentLogin}`);
+            const now = Date.now();
+
+            if (lastSubmission) {
+                const lastTime = parseInt(lastSubmission, 10);
+                const nextTime = lastTime + COOLDOWN_DURATION;
+
+                if (now < nextTime) {
+                    const remainingMs = nextTime - now;
+                    const remainingTimeStr = formatRemainingTime(remainingMs);
+
+                    cooldownMessage.innerHTML = `⚠️ <span class="text-red-400">КООЛДАУН АКТИВЕН (${currentLogin}):</span> Следующая жалоба через ${remainingTimeStr}.`;
+                    
+                    analyzeButton.disabled = true;
+                    analyzeButton.classList.remove('neon-button'); 
+                    
+                    setTimeout(checkCooldownStatus, 1000); 
+                } else {
+                    localStorage.removeItem(`cooldown_${currentLogin}`); 
+                    cooldownMessage.innerHTML = `✅ <span class="text-neon-blue">ДОСТУПНО (${currentLogin}).</span> Вы можете отправить жалобу.`;
+                    
+                    analyzeButton.disabled = false;
+                    analyzeButton.classList.add('neon-button');
+                }
+            } else {
+                cooldownMessage.innerHTML = `✅ <span class="text-neon-blue">ДОСТУПНО (${currentLogin}).</span> Вы можете отправить жалобу.`;
+                analyzeButton.disabled = false;
+                analyzeButton.classList.add('neon-button');
+            }
+        }
+
+
+        function animateCount(element, finalValue) {
+            let start = 0;
+            const duration = 1500;
+            const startTime = performance.now();
+
+            function step(currentTime) {
+                const elapsedTime = currentTime - startTime;
+                const progress = Math.min(elapsedTime / duration, 1);
+                
+                const currentValue = Math.floor(progress * finalValue);
+                element.textContent = currentValue.toLocaleString('ru-RU');
+
+                if (progress < 1) {
+                    requestAnimationFrame(step);
+                } else {
+                    element.textContent = finalValue.toLocaleString('ru-RU');
+                }
+            }
+
+            requestAnimationFrame(step);
+        }
+
+        function analyzeSessions() {
+            const link = document.getElementById('tg-link-input').value.trim();
+            
+            errorMessage.classList.add('hidden');
+
+            if (analyzeButton.disabled) {
+                 alertUser('Ошибка: Колдаун активен. Подождите, прежде чем отправлять новую жалобу.', true);
+                 return;
+            }
+            
+            const telegramRegex = /^(https?:\/\/)?(t\.me|telegram\.me|telegram\.org\/[a-zA-Z0-9_]+\/)\S+$/i;
+            
+            if (!link || !telegramRegex.test(link) || link.includes('/c/')) {
+                alertUser('Ошибка: Требуется корректная публичная ссылка на сообщение в Telegram (например, t.me/channel/123).', true);
+                return;
+            }
+            
+            const resultsCard = document.getElementById('results-card');
+            const loadingIndicator = document.getElementById('loading-indicator');
+            const sessionResults = document.getElementById('session-results');
+            const progressContainer = document.getElementById('progress-container');
+            const progressBar = document.getElementById('progress-bar');
+            const successRateText = document.getElementById('success-rate-text');
+            const errorsOutput = document.getElementById('errors-output');
+            const successOutput = document.getElementById('success-output');
+
+
+            resultsCard.style.display = 'block';
+            sessionResults.style.display = 'none';
+            progressContainer.style.display = 'none';
+            loadingIndicator.style.display = 'block';
+            analyzeButton.disabled = true;
+
+            const errors = Math.floor(Math.random() * 101); 
+            const successfulComplaints = TOTAL_SESSIONS - errors;
+            const successRate = ((successfulComplaints / TOTAL_SESSIONS) * 100).toFixed(2);
+            
+            setTimeout(() => {
+                loadingIndicator.style.display = 'none';
+                sessionResults.style.display = 'grid';
+                progressContainer.style.display = 'block';
+
+                animateCount(errorsOutput, errors);
+                animateCount(successOutput, successfulComplaints);
+
+                setTimeout(() => {
+                    progressBar.style.width = successRate + '%';
+                    successRateText.textContent = successRate + '%';
+                    
+                    const now = Date.now();
+                    localStorage.setItem(`cooldown_${currentLogin}`, now);
+                    
+                    checkCooldownStatus();
+                    
+                }, 100); 
+
+            }, 2000);
+        }
+
+        if (typeof window !== 'undefined') {
+            loginButton.addEventListener('click', attemptLogin);
+            passwordInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    attemptLogin();
+                }
+            });
+
+            analyzeButton.addEventListener('click', analyzeSessions);
+
+            accountButton.addEventListener('click', toggleAccountPanel);
+            accountPanelSessions.addEventListener('click', showSessions);
+            accountPanelAdd.addEventListener('click', addAccount);
+            accountPanelLogout.addEventListener('click', () => logout());
+        }
+
+    </script>
+</body>
+</html>
